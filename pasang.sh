@@ -15,7 +15,7 @@ git update-index --skip-worktree .htaccess public/.htaccess public/.user.ini 2>/
 # 1. Cari PHP 8.3 ke atas yang lengkap. Perintah php bawaan hosting sering masih versi lama.
 WAJIB='exit(PHP_VERSION_ID >= 80300 && PHP_SAPI === "cli" && ! array_diff(["gd","zip","pdo_mysql","mbstring","openssl","curl","dom","fileinfo","iconv"], array_map("strtolower", get_loaded_extensions())) ? 0 : 1);'
 PHP=
-for p in ${PHP_BIN:-} php /opt/cpanel/ea-php8{3,4,5}/root/usr/bin/php /opt/alt/php8{3,4,5}/usr/bin/php /usr/local/bin/ea-php8{3,4,5}; do
+for p in ${PHP_BIN:-} /opt/cpanel/ea-php8{3,4,5}/root/usr/bin/php php /opt/alt/php8{3,4,5}/usr/bin/php /usr/local/bin/ea-php8{3,4,5}; do
   jalur=$(command -v "$p" 2>/dev/null) || continue
   if "$jalur" -r "$WAJIB" >/dev/null 2>&1; then PHP=$jalur; break; fi
 done
