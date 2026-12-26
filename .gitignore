@@ -37,3 +37,4 @@ Thumbs.db
 .well-known/
 cgi-bin/
 error_log
+php.ini

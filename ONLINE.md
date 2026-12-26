@@ -20,7 +20,7 @@ Nama menu bisa sedikit berbeda di tiap hosting.
    `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`, dan `GEMINI_API_KEY`. Kata sandinya tetap di dalam tanda kutip.
 7. **Deploy sekali lagi.** Hasilnya ada di `reminder-pay/storage/logs/pasang.log`. Kalau berhasil, di bawahnya ada kata SELESAI.
 8. **Pasang cron.** Salin perintah cron dari `pasang.log` ke menu **Cron Jobs**, pilih **Once Per Minute**. Tanpa ini tidak ada alarm.
-9. **Nyalakan HTTPS.** Buka **SSL/TLS Status**, centang `reminder.pay.kyra.my.id`, pilih **Run AutoSSL**. Notifikasi hanya jalan lewat https.
+9. **Pastikan HTTPS jalan.** Buka alamatnya di browser. Kalau ada peringatan tidak aman, buka **SSL/TLS Status**, centang `reminder.pay.kyra.my.id`, pilih **Run AutoSSL**. Notifikasi hanya jalan lewat https.
 10. **Kirim tautan daftar ke Pay Pay.** Tautannya ada di baris terakhir `pasang.log`. Berlaku 7 hari dan sekali pakai.
 
 Setelah Pay Pay punya akun, undangan pendamping dibuat dari halaman Akun miliknya. Cara memasang di HP ada di [README.md](README.md).

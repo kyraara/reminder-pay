@@ -5,6 +5,9 @@
 
     RewriteEngine On
 
+    # Berkas yang dibuat cPanel di folder ini tidak boleh dibuka dari web.
+    RewriteRule (^|/)(php\.ini|\.user\.ini|error_log)$ - [R=404,L]
+
     # Handle Authorization Header
     RewriteCond %{HTTP:Authorization} .
     RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
