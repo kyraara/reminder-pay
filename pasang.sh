@@ -30,11 +30,15 @@ for c in "$(command -v composer 2>/dev/null)" /opt/cpanel/composer/bin/composer 
 done
 if [ -z "$COMPOSER_BIN" ]; then
   echo "Composer tidak ada, diambil dari getcomposer.org."
-  "$PHP" -r '
-    $isi = file_get_contents("https://getcomposer.org/download/latest-stable/composer.phar");
-    $cek = strtok((string) file_get_contents("https://getcomposer.org/download/latest-stable/composer.phar.sha256"), " \n");
-    if (! $isi || ! $cek || ! hash_equals($cek, hash("sha256", $isi))) exit(1);
-    file_put_contents("storage/composer.phar", $isi);' || gagal "Composer gagal diunduh."
+  for coba in 1 2 3; do
+    "$PHP" -r '
+      $url = "https://getcomposer.org/download/latest-stable/composer.phar";
+      $isi = @file_get_contents($url);
+      $cek = strtok((string) @file_get_contents("$url.sha256"), " \n");
+      exit($isi && $cek && hash_equals($cek, hash("sha256", $isi)) && file_put_contents("storage/composer.phar", $isi) ? 0 : 1);' && break
+    [ "$coba" = 3 ] && gagal "Composer gagal diunduh. Tekan Deploy sekali lagi sebentar lagi."
+    sleep 3
+  done
   COMPOSER_BIN=storage/composer.phar
 fi
 export COMPOSER_NO_INTERACTION=1 COMPOSER_MEMORY_LIMIT=-1
