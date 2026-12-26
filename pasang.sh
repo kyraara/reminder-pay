@@ -25,7 +25,8 @@ echo "PHP: $PHP ($("$PHP" -r 'echo PHP_VERSION;'))"
 # 2. Pustaka PHP.
 COMPOSER_BIN=
 for c in "$(command -v composer 2>/dev/null)" /opt/cpanel/composer/bin/composer /usr/local/bin/composer "$HOME/composer.phar" storage/composer.phar; do
-  [ -f "$c" ] && { COMPOSER_BIN=$c; break; }
+  # Di sebagian server, composer cuma skrip pembungkus yang tidak bisa dijalankan lewat PHP pilihan kita.
+  [ -f "$c" ] && "$PHP" "$c" --version 2>/dev/null | grep -q "Composer version" && { COMPOSER_BIN=$c; break; }
 done
 if [ -z "$COMPOSER_BIN" ]; then
   echo "Composer tidak ada, diambil dari getcomposer.org."
@@ -38,7 +39,7 @@ if [ -z "$COMPOSER_BIN" ]; then
 fi
 export COMPOSER_NO_INTERACTION=1 COMPOSER_MEMORY_LIMIT=-1
 rm -f bootstrap/cache/*.php
-"$PHP" "$COMPOSER_BIN" install --no-dev --no-scripts --prefer-dist --optimize-autoloader --no-progress || gagal "Pustaka gagal dipasang. Baca baris merah di atas."
+"$PHP" "$COMPOSER_BIN" install --no-dev --no-scripts --prefer-dist --optimize-autoloader --no-progress && [ -f vendor/autoload.php ] || gagal "Pustaka gagal dipasang. Baca pesan di atas."
 "$PHP" artisan package:discover || gagal "Laravel tidak bisa jalan."
 
 # 3. Pengaturan. Berkas .env yang sudah ada tidak pernah ditimpa.
