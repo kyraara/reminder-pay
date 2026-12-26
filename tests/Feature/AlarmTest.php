@@ -85,9 +85,9 @@ class AlarmTest extends TestCase
     {
         $this->kirim();
         $this->travel(4)->minutes();
-        $this->sebagai($this->member)->get('/?alarm='.Alarm::sole()->id)->assertSee('data-alarm-tunda', false);
+        $this->sebagai($this->member)->get('/?alarm='.Alarm::sole()->id)->assertViewHas('kabar', fn ($k) => $k['alarm']['aksi'][1]['title'] === 'Tunda 10 menit');
         $this->postJson($this->aksi('tunda'))->assertOk()->assertSee('12.44');
-        $this->sebagai($this->member)->get('/?alarm='.Alarm::sole()->id)->assertDontSee('data-alarm-tunda', false);
+        $this->sebagai($this->member)->get('/?alarm='.Alarm::sole()->id)->assertViewHas('kabar', fn ($k) => $k['alarm'] === null);
         $this->kirim(6);
         $this->assertCount(1, $this->push->kiriman);
         $this->kirim(4);

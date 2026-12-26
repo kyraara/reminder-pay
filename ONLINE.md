@@ -49,6 +49,8 @@ cPanel tidak menerima kata sandi di Clone URL, jadi pakai kunci SSH.
 | Halaman error 500 | Berkas `storage/logs/laravel-*.log`, atau `error_log` di folder `public` |
 | `pasang.log` tidak ada | Log Deploy milik cPanel di `.cpanel/logs`, berkas `vc_*_git_deploy.log` |
 | AutoSSL gagal | Matikan dulu **Force HTTPS Redirect** di menu Domains, jalankan lagi, lalu nyalakan kembali |
-| Alarm tidak datang | Cron-nya, lalu notifikasi di halaman Akun, lalu izin baterai Chrome di HP |
+| Alarm tidak datang waktu aplikasinya ditutup | Cron-nya, lalu notifikasi di halaman Akun, lalu izin baterai Chrome di HP |
+| Notifikasi gagal dinyalakan di Brave | Buka `brave://settings/privacy`, nyalakan **Use Google services for push messaging**, lalu buka ulang Brave |
+| iPhone masih hitam sebentar waktu dibuka | Hapus ikonnya dari layar utama, lalu pasang lagi dari Safari. Gambar pembukanya cuma dibaca waktu dipasang |
 
 Kalau hosting hanya mengizinkan cron 5 menit sekali, alarmnya bisa telat sampai 5 menit.

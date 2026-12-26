@@ -2,20 +2,18 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Alarm;
 use App\Models\Check;
 use App\Models\Message;
 use App\Models\ScheduleItem;
 use App\Models\User;
-use App\Services\JamWeker;
 use App\Support\Angka;
 use App\Support\Harian;
+use App\Support\Kabar;
 use App\Support\Langit;
 use App\Support\Menu;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Cache;
 
 class HariIniController extends Controller
 {
@@ -36,29 +34,14 @@ class HariIniController extends Controller
             'items' => $items,
             'log' => $user->dayLog($now->toDateString()),
             'rencana' => $user->menuPlans()->where('date', $now->toDateString())->pluck('name', 'slot'),
-            'alarm' => self::alarm($request, $user, $now),
+            'kabar' => Kabar::untuk($user, $now, $request->integer('alarm')),
             'teman' => $user->partner?->dayLog($now->toDateString()),
             'targetAir' => $user->profile->water_target_ml,
             'foto' => $user->meals()->where('date', $now->toDateString())->whereNotNull('photo')->orderByDesc('id')->get(),
             'makanan' => $user->meals()->where('date', $now->toDateString())->where('description', '!=', '')->orderBy('id')->pluck('description', 'slot'),
             'pesan' => Message::with('from')->where('to_id', $user->id)->whereNull('read_at')->latest('id')->first(),
-            'sapaan' => $now->hour < 4 ? 'Belum tidur' : ucfirst(Langit::fase($now)),
+            'sapaan' => ucfirst(Langit::fase($now)),
         ]);
-    }
-
-    /** Alarm yang dibuka dari notifikasi, atau yang baru saja berbunyi. */
-    private static function alarm(Request $request, User $user, CarbonImmutable $now): ?array
-    {
-        $alarm = Alarm::with('item')->where('date', $now->toDateString())
-            ->whereIn('schedule_item_id', $user->scheduleItems()->select('id'))
-            ->when($request->integer('alarm'), fn ($q, $id) => $q->whereKey($id), fn ($q) => $q->whereNotNull('next_at')->where('next_at', '>', $now->addMinutes(Alarm::JEDA_MENIT - 2)))
-            ->latest('updated_at')->first();
-        if (! $alarm?->item || Cache::has("tunda:{$alarm->id}:{$alarm->rings}") || Check::where(['schedule_item_id' => $alarm->schedule_item_id, 'date' => $alarm->date])->exists()) {
-            return null;
-        }
-        [$judul, $isi] = JamWeker::kalimat($alarm, $alarm->item, $user, $now);
-
-        return ['item' => $alarm->schedule_item_id, 'jenis' => $alarm->item->kind, 'jam' => Angka::jam($alarm->item->time), 'judul' => $judul, 'isi' => $isi, 'aksi' => JamWeker::aksi($alarm, $alarm->item)];
     }
 
     /** Istirahat mulai hari ini. Nol hari berarti lanjut lagi. */

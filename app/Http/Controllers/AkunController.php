@@ -151,7 +151,9 @@ class AkunController extends Controller
 
     public function ujiNotifikasi(Request $request, Push $push)
     {
-        $jumlah = $push->kirim($request->user(), config('app.name'), 'Notifikasi di HP ini sudah jalan.', '/');
+        $jumlah = $request->user()->isCoach()
+            ? $push->kirim($request->user(), config('app.name'), 'Notifikasi di HP ini sudah jalan.')
+            : $push->kirim($request->user(), 'Ini contoh alarmnya', 'Bunyinya diulang sampai kamu buka atau tutup.', lain: ['tag' => 'alarm-contoh', 'alarm' => true, 'ttl' => 120]);
 
         return response()->json(['terkirim' => $jumlah], $jumlah > 0 ? 200 : 503);
     }

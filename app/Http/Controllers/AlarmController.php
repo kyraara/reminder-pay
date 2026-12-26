@@ -26,7 +26,7 @@ class AlarmController extends Controller
         if (Check::where(['schedule_item_id' => $item->id, 'date' => $alarm->date])->exists() || ! $alarm->masihBunyi()) {
             return response()->json(['judul' => 'Alarmnya sudah berhenti', 'isi' => 'Tidak ada yang perlu ditunda.']);
         }
-        $alarm->update(['next_at' => $lagi = now()->addMinutes(Alarm::JEDA_MENIT)]);
+        $alarm->update(['next_at' => $lagi = now()->startOfMinute()->addMinutes(Alarm::JEDA_MENIT)]);
         Cache::put("tunda:{$alarm->id}:{$alarm->rings}", true, now()->addDay()); // jangan muncul lagi di layar sebelum bunyi berikutnya
 
         return response()->json(['judul' => 'Oke, nanti lagi', 'isi' => "{$item->title} diingatkan lagi jam {$lagi->format('H.i')}."]);

@@ -8,6 +8,7 @@ use App\Http\Controllers\CeritaController;
 use App\Http\Controllers\FotoController;
 use App\Http\Controllers\HariIniController;
 use App\Http\Controllers\JadwalController;
+use App\Http\Controllers\KabarController;
 use App\Http\Controllers\MenuController;
 use App\Http\Controllers\PantauController;
 use App\Http\Controllers\PengingatController;
@@ -15,6 +16,7 @@ use App\Http\Controllers\PesanController;
 use App\Http\Controllers\PinController;
 use App\Http\Controllers\ProgresController;
 use App\Http\Controllers\SelarasController;
+use App\Http\Middleware\SesiBaca;
 use App\Support\Foto;
 use Illuminate\Support\Facades\Route;
 
@@ -37,6 +39,8 @@ Route::middleware(['auth', 'auth.session'])->group(function () {
     Route::post('/keluar', [AuthController::class, 'keluar'])->name('keluar');
     Route::get('/kunci', [PinController::class, 'form'])->name('kunci');
     Route::post('/kunci', [PinController::class, 'cek'])->middleware('throttle:20,1');
+    // Tidak lewat kunci PIN, supaya alarmnya tetap bunyi. Isi pesannya tidak ikut kalau terkunci.
+    Route::get('/kabar', KabarController::class)->middleware(SesiBaca::class)->name('kabar');
 });
 
 Route::middleware(['auth', 'auth.session', 'kunci'])->group(function () {
@@ -46,7 +50,7 @@ Route::middleware(['auth', 'auth.session', 'kunci'])->group(function () {
     Route::get('/pesan', [PesanController::class, 'index'])->name('pesan');
     Route::post('/pesan', [PesanController::class, 'kirim'])->middleware('throttle:20,1');
     Route::delete('/pesan/{message}', [PesanController::class, 'hapus'])->whereNumber('message')->name('pesan.hapus');
-    Route::get('/suara/{message}', [PesanController::class, 'suara'])->whereNumber('message')->name('suara');
+    Route::get('/suara/{message}', [PesanController::class, 'suara'])->whereNumber('message')->middleware(SesiBaca::class)->name('suara');
     Route::post('/air', [HariIniController::class, 'air'])->name('air');
     Route::get('/cerita', CeritaController::class)->name('cerita');
     Route::get('/jadwal', [JadwalController::class, 'index'])->name('jadwal');
@@ -54,7 +58,7 @@ Route::middleware(['auth', 'auth.session', 'kunci'])->group(function () {
     Route::put('/jadwal/{item}', [JadwalController::class, 'ubah'])->whereNumber('item')->name('jadwal.ubah');
     Route::delete('/jadwal/{item}', [JadwalController::class, 'hapus'])->whereNumber('item');
     Route::get('/foto', [FotoController::class, 'index'])->name('foto');
-    Route::get('/foto/{meal}/{ukuran}', [FotoController::class, 'lihat'])->whereNumber('meal')->whereIn('ukuran', array_keys(Foto::UKURAN))->name('foto.lihat');
+    Route::get('/foto/{meal}/{ukuran}', [FotoController::class, 'lihat'])->whereNumber('meal')->whereIn('ukuran', array_keys(Foto::UKURAN))->middleware(SesiBaca::class)->name('foto.lihat');
     Route::get('/akun', [AkunController::class, 'index'])->name('akun');
     Route::put('/akun/sandi', [AkunController::class, 'sandi'])->name('akun.sandi');
     Route::put('/akun/pin', [PinController::class, 'simpan'])->middleware('throttle:10,1')->name('akun.pin');

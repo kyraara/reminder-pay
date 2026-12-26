@@ -10,7 +10,7 @@
             <p>Minum {{ Angka::kg($air / 250) }} dari {{ $gelas }} gelas</p>
         </div></div>
         @if ($foto)<x-foto :meal="$foto" besar/>@endif
-        <form class="kaca panel" method="post" action="{{ route('pesan') }}">
+        <form class="kaca panel" data-tetap="tulis" method="post" action="{{ route('pesan') }}">
             @csrf
             <div class="pilihan geser" data-contoh="#body" role="group" aria-label="Contoh pesan">
                 @foreach (['Bangga sama kamu hari ini', 'Udah makan belum?', 'Jalan sore bareng yuk', 'Istirahat dulu ya'] as $c)<label><input type="radio" name="contoh" value="{{ $c }}"><span>{{ $c }}</span></label>@endforeach
@@ -19,6 +19,7 @@
         </form>
     </x-slot:atas>
 
+    @if ($mesinMati)<div class="kabar hati penuh"><p>Mesin pengingat di server lagi berhenti, jadi alarm dan pengingat tidak sampai kalau aplikasinya tertutup. Cek menu Cron Jobs di cPanel.</p></div>@endif
     @if (! $profile->onboarded_at)<div class="kabar penuh"><p>{{ $member->name }} belum mengisi profilnya.</p></div>
     @elseif (! $adaPerangkat)<div class="kabar penuh"><p>{{ $member->name }} belum menyalakan notifikasi. Pesan dan pengingat tetap masuk ke aplikasi, tapi tidak muncul di HP.</p></div>@endif
     @if ($istirahat)<div class="kabar penuh"><p>{{ $member->name }} lagi istirahat hari ini. Alarmnya diam, dan harinya tidak dihitung bolong. Sapa aja, tidak perlu ditagih.</p></div>@endif
@@ -34,7 +35,7 @@
         <h2>Jadwal hari ini</h2>
         <ul class="daftar">@forelse ($items as $item)<x-baris-jadwal :item="$item"/>@empty<li class="redup">Tidak ada jadwal hari ini.</li>@endforelse</ul>
     </section>
-    <section class="kartu biru air" data-air="{{ route('air') }}" data-ml="{{ $aku->water_ml }}">
+    <section class="kartu biru air" data-tetap="air" data-air="{{ route('air') }}" data-ml="{{ $aku->water_ml }}">
         <h2>Kamu minum <span data-air-teks>{{ Angka::kg($aku->water_ml / 250) }}</span> dari 8 gelas</h2>
         <button class="bundar" type="button" data-tambah-gelas aria-label="Tambah 1 gelas"><x-ikon nama="catat"/></button>
         <x-gelas :ml="$aku->water_ml" :target="2000"/>

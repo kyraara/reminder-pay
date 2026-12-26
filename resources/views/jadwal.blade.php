@@ -11,7 +11,8 @@
                 <div class="aksi"><a class="tombol teks" href="{{ route('jadwal', ['ubah' => $i->id]) }}">Ubah</a>
                     <form method="post" action="{{ route('jadwal.ubah', $i->id) }}" data-konfirmasi="Hapus {{ $i->title }} dari jadwal?">@csrf @method('delete')<button class="tombol teks hapus">Hapus</button></form></div></li>
         @endforeach</ul>@endif
-        @unless ($coach)<label class="saklar"><b>Ingatkan minum</b><small>Paling banyak empat kali sehari, dan cuma kalau minummu ketinggalan.</small><input type="checkbox" role="switch" data-pilihan="water_alarm" @checked($member->profile->water_alarm) autocomplete="off"></label>@endunless
+        @unless ($coach)<div class="baris"><button class="tombol kedua" type="button" data-coba-alarm><x-ikon nama="alarm"/>Coba bunyi alarm</button></div>
+        <label class="saklar"><b>Ingatkan minum</b><small>Paling banyak empat kali sehari, dan cuma kalau minummu ketinggalan.</small><input type="checkbox" role="switch" data-pilihan="water_alarm" @checked($member->profile->water_alarm) autocomplete="off"></label>@endunless
     </section>
     @endunless
     <section>

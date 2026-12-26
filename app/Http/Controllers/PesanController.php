@@ -36,7 +36,8 @@ class PesanController extends Controller
             'from_id' => $user->id, 'to_id' => $user->partner_id, 'body' => $suara ? '' : $data['body'],
             'audio' => $suara ? Suara::simpan($suara) : null, 'audio_seconds' => $suara ? $data['detik'] : null,
         ]);
-        $push->kirim($user->partner, ($suara ? 'Pesan suara dari ' : 'Pesan dari ').$user->name, $suara ? "Ketuk untuk memutar, {$pesan->audio_seconds} detik." : $pesan->body, '/pesan');
+        // Notifikasinya menyusul setelah halaman dijawab, supaya mengirim pesan tidak menunggu server notifikasi.
+        defer(fn () => $push->kirim($user->partner, ($suara ? 'Pesan suara dari ' : 'Pesan dari ').$user->name, $suara ? "Ketuk untuk memutar, {$pesan->audio_seconds} detik." : $pesan->body, '/pesan'));
 
         return $request->expectsJson() ? response()->json(['ke' => route('pesan')]) : redirect()->route('pesan');
     }

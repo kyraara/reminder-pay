@@ -66,7 +66,7 @@ class LangitTest extends TestCase
         $this->assertStringContainsString('Semua beres', $atas);
 
         $this->jam('00:30'); // lewat tengah malam, tidak salah menghitung ke hari sebelumnya
-        $this->sebagai($member)->get('/')->assertOk()->assertSee('Belum tidur')->assertSee('Makan siang');
+        $this->sebagai($member)->get('/')->assertOk()->assertSee('Malam, ')->assertSee('Makan siang');
     }
 
     public function test_tata_letak_ikut_halaman_yang_terbuka(): void

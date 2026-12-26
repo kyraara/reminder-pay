@@ -5,11 +5,11 @@
     $coach = auth()->user()->partner;
     $temanAktif = $coach && $teman && ($teman->water_ml > 0 || $teman->walked);
 @endphp
-<x-layout judul="Hari ini" :tajuk="$sapaan.', '.auth()->user()->name" :sub="now()->translatedFormat('l, j F')" jenis="besar" :items="$items" :teman="$temanAktif ? $coach->name : null">
+<x-layout judul="Hari ini" :tajuk="$sapaan.', '.auth()->user()->name" :sub="now()->translatedFormat('l, j F')" jenis="besar" :items="$items" :teman="$temanAktif ? $coach->name : null" :kabar="$kabar">
     <x-slot:atas>
         <div class="bingkai" data-atas>@include('partials.berikut')</div>
         @if ($malam && $berikut['lama'])
-            <form class="kaca panel" data-rasa="{{ route('catat.hari') }}">
+            <form class="kaca panel" data-tetap="rasa" data-rasa="{{ route('catat.hari') }}">
                 <h2 class="tebal">Gimana rasanya hari ini?</h2>
                 <div class="rasa">@foreach (\App\Http\Controllers\CatatController::MOOD as $n => $nama)
                     <button type="button" value="{{ $n }}" aria-pressed="{{ (int) $log->mood === $n ? 'true' : 'false' }}"><span><x-wajah :nilai="$n"/></span>{{ $nama }}</button>
@@ -23,8 +23,8 @@
         @endif
     </x-slot:atas>
 
-    <div class="kabar" data-ajak-notif hidden>
-        <p>Nyalakan notifikasi, supaya alarm makan dan pesan sampai ke HP kamu.</p>
+    <div class="kabar" data-tetap="ajak" data-ajak-notif hidden>
+        <p>Alarmnya belum bisa bunyi kalau aplikasi ini ditutup. Nyalakan notifikasi dulu, ya.</p>
         <a class="tombol" href="{{ route('akun') }}#notifikasi">Atur notifikasi</a>
     </div>
     @unless ($coach)
@@ -52,7 +52,7 @@
         @endif
         <p><a href="{{ route('jadwal') }}">Atur jadwal dan alarm</a></p>
     </section>
-    <section class="kartu biru air" data-air="{{ route('air') }}" data-ml="{{ $log->water_ml }}">
+    <section class="kartu biru air" data-tetap="air" data-air="{{ route('air') }}" data-ml="{{ $log->water_ml }}">
         <h2>Minum <span data-air-teks>{{ Angka::kg($log->water_ml / 250) }}</span> dari {{ $target }} gelas</h2>
         <button class="bundar" type="button" data-tambah-gelas aria-label="Tambah 1 gelas"><x-ikon nama="catat"/></button>
         <x-gelas :ml="$log->water_ml" :target="$targetAir"/>
@@ -81,14 +81,4 @@
             </form>
         @endif
     </section>
-
-    @if ($alarm)
-    <dialog class="kaca foto alarm" id="alarm" aria-labelledby="judul-alarm" data-item="{{ $alarm['item'] }}">
-        <x-ikon :nama="$alarm['jenis']" ukuran="72"/>
-        <div><p class="kecil">Jam {{ $alarm['jam'] }}</p><h2 id="judul-alarm">{{ $alarm['judul'] }}</h2><p>{{ $alarm['isi'] }}</p></div>
-        <button class="tombol" type="button" data-alarm-sudah>{{ $alarm['aksi'][0]['title'] }}</button>
-        @isset($alarm['aksi'][1])<button class="tombol bening" type="button" data-alarm-tunda="{{ $alarm['aksi'][1]['url'] }}">{{ $alarm['aksi'][1]['title'] }}</button>@endisset
-        <button class="tombol teks" type="button" data-tutup>Tutup</button>
-    </dialog>
-    @endif
 </x-layout>

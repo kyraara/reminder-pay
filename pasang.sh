@@ -56,6 +56,9 @@ isi() { grep -m1 "^$1=" .env | cut -d= -f2- | tr -d '"\r '"'"; }
 "$PHP" artisan migrate --force || gagal "Database belum bisa dibuka. Cek nama, pengguna, dan kata sandinya di .env."
 "$PHP" artisan optimize || gagal "Pengaturan gagal disiapkan."
 
+# Berkas baru dari cPanel kadang tidak bisa dibaca server web, dan akibatnya 404.
+chmod 711 . && chmod -R u+rwX,go+rX public
+
 # 5. Yang perlu disalin pemiliknya.
 echo
 echo "SELESAI."

@@ -39,11 +39,16 @@ Tiap akun mendapat kode pemulihan yang hanya tampil sekali. Kode itu dipakai di 
 
 ## Alarm
 
-Alarm dinyalakan per jadwal di halaman Jadwal. Notifikasinya dikirim di jamnya, lalu diulang tiap 10 menit sampai dijawab, paling banyak tiga kali.
+Alarm dinyalakan per jadwal di halaman Jadwal. Bunyinya di jam itu, lalu diulang tiap 10 menit sampai dijawab, paling banyak tiga kali.
+
+- **Aplikasinya terbuka:** alarmnya muncul di menu mana pun dan berdering sampai dijawab, paling lama dua menit. Ini tetap jalan walau sinyalnya putus.
+- **Aplikasinya ditutup:** alarmnya datang sebagai notifikasi yang diulang lima kali, tiap 7 detik. Syaratnya notifikasi sudah dinyalakan di halaman Akun.
+- **Mencoba bunyinya:** tombol **Coba bunyi alarm** di halaman Jadwal, dan **Kirim percobaan** di halaman Akun.
+
 Alarm berhenti sendiri kalau jadwalnya sudah dicentang, makannya sudah dicatat, atau Pay Pay sedang hari istirahat.
 
 - Yang mengirim adalah `php artisan schedule:run` tiap menit. Kalau itu tidak jalan, tidak ada alarm.
-- Bunyinya mengikuti nada notifikasi HP, bukan dering alarm jam. HP harus terhubung internet.
+- Waktu aplikasinya ditutup, bunyinya mengikuti nada notifikasi HP, dan HP harus terhubung internet. Web tidak bisa memunculkan layar penuh seperti alarm bawaan HP.
 - Tombol **Sudah makan** dan **Tunda 10 menit** muncul di Android. iPhone tidak menampilkan tombol notifikasi web, jadi ketuk notifikasinya.
 - Beberapa merek HP menahan notifikasi untuk menghemat baterai. Izinkan Chrome berjalan di latar belakang kalau alarmnya sering telat.
 

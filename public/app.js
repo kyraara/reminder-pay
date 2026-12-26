@@ -4,6 +4,8 @@
   const csrf = $('meta[name=csrf-token]')?.content; // kosong di halaman tanpa sinyal
   const toastEl = $('.toast');
   let toastTimer;
+  try { sessionStorage.removeItem('pembuka'); } catch { /* tidak apa-apa */ } // sudah lewat dari layar pembuka
+  if (location.search.includes('langsung=')) history.replaceState(null, '', location.pathname);
 
   function toast(teks) {
     toastEl.textContent = teks;
@@ -14,13 +16,15 @@
   }
   if (!toastEl.hidden) toast(toastEl.textContent);
 
+  let berjalan = 0; // selama ada yang dikirim, layar tidak ditimpa dengan isi lama dari server
   async function kirim(url, data, method = 'POST') {
     let res;
+    berjalan++;
     try {
       if (!csrf) throw 0;
       const berkas = data instanceof FormData;
       res = await fetch(url, { method, headers: { ...(berkas ? {} : { 'Content-Type': 'application/json' }), Accept: 'application/json', 'X-CSRF-TOKEN': csrf }, body: berkas ? data : JSON.stringify(data) });
-    } catch { throw Object.assign(new Error('Tidak ada koneksi internet. Coba lagi setelah tersambung.'), { putus: true }); }
+    } catch { throw Object.assign(new Error('Tidak ada koneksi internet. Coba lagi setelah tersambung.'), { putus: true }); } finally { berjalan--; }
     const isi = await res.json().catch(() => ({}));
     if ([401, 419, 423].includes(res.status)) { location.reload(); throw new Error('Sesi habis, halaman dimuat ulang.'); }
     if (res.status === 429) throw new Error('Terlalu cepat. Tunggu sebentar, lalu coba lagi.');
@@ -228,7 +232,7 @@
   /* Hati baru dirayakan sekali saja */
   let sudah = [];
   try { sudah = JSON.parse(localStorage.hati || '[]'); } catch { /* penyimpanan browser dimatikan */ }
-  $$('[data-foto] span[data-ada-hati]:not([hidden])').forEach((h) => {
+  const rayakan = () => $$('[data-foto] span[data-ada-hati]:not([hidden])').forEach((h) => {
     const { id } = JSON.parse(h.closest('[data-foto]').dataset.foto);
     if (sudah.includes(id)) return;
     new IntersectionObserver(([e], o) => {
@@ -239,9 +243,12 @@
       try { localStorage.hati = JSON.stringify(sudah); } catch { /* tidak apa-apa, nanti dirayakan lagi */ }
     }, { threshold: 1 }).observe(h);
   });
+  rayakan();
 
   /* Centang jadwal: baris, titik di langit, dan ajakan di atas ikut berubah */
-  $$('[data-centang]').forEach((btn) => btn.addEventListener('click', async () => {
+  document.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-centang]');
+    if (!btn) return;
     const done = btn.getAttribute('aria-pressed') !== 'true';
     const titik = $(`[data-titik="${btn.dataset.id}"]`);
     const pasang = (v) => {
@@ -267,7 +274,7 @@
     }
     btn.disabled = false;
     bekali();
-  }));
+  });
   document.addEventListener('click', (e) => { const b = e.target.closest('[data-beres]'); if (b) $(`[data-centang][data-id="${b.dataset.beres}"]`)?.click(); });
 
   /* Perasaan malam ini */
@@ -316,38 +323,164 @@
   kirimAntrean();
   addEventListener('online', () => (luring ? location.reload() : kirimAntrean()));
 
-  /* Alarm yang dibuka dari notifikasi */
+  /* Alarm: muncul dan berbunyi di halaman mana pun, tepat di jamnya, walau sinyalnya lagi putus */
   const alarm = $('#alarm');
+  let alarmKini = null, alarmSejak = 0;
+  const alarmDitutup = () => ambil('alarm-tutup', []).filter((k) => k.startsWith(hariIni()));
+  const dering = alarm && (() => {
+    const a = new Audio(), bisu = $('[data-bisu]', alarm);
+    let siap, getar, batas;
+    a.loop = true;
+    // Diunduh utuh lebih dulu, supaya tidak menunggu jaringan waktu jamnya tiba.
+    const muat = () => siap ??= fetch(alarm.dataset.bunyi).then((r) => { if (!r.ok) throw 0; return r.blob(); }).then((b) => { a.src = URL.createObjectURL(b); }).catch(() => { siap = null; });
+    setTimeout(muat, 1500);
+    // iPhone baru mengizinkan suara setelah layarnya disentuh, jadi sentuhan pertama dipakai untuk meminta izinnya.
+    for (const x of ['touchend', 'click', 'keydown']) addEventListener(x, () => { if (a.paused) a.load(); }, { once: true, capture: true });
+    const henti = () => { clearTimeout(batas); clearInterval(getar); a.pause(); navigator.vibrate?.(0); bisu.hidden = true; };
+    const mulai = async () => {
+      henti();
+      const goyang = () => navigator.vibrate?.([400, 150, 400, 150, 400]);
+      goyang(); getar = setInterval(goyang, 2600);
+      batas = setTimeout(henti, 120e3);
+      try { navigator.audioSession.type = 'playback'; } catch { /* hanya ada di iPhone: tetap bunyi di mode senyap */ }
+      await muat();
+      try { a.currentTime = 0; await a.play(); } catch (err) {
+        if (err.name !== 'NotAllowedError' || !alarm.open) return;
+        bisu.hidden = false;
+        for (const x of ['pointerup', 'keydown']) addEventListener(x, () => { if (alarm.open && a.paused) mulai(); }, { once: true, capture: true });
+      }
+      if (!alarm.open) henti(); // keburu ditutup
+    };
+    return { mulai, henti };
+  })();
+  function bunyikan(a, sejak = performance.now()) {
+    const kunci = `${hariIni()} ${a.kunci}`, sama = alarm.open && alarmKini?.kunci === a.kunci;
+    if (!sama && !a.contoh && !a.paksa && alarmDitutup().includes(kunci)) return;
+    alarmKini = a;
+    $('.i use', alarm).setAttribute('href', $('.i use', alarm).getAttribute('href').replace(/#.*/, `#${a.jenis}`));
+    $('[data-jam]', alarm).textContent = `Jam ${a.jam}`;
+    $('h2', alarm).textContent = a.judul;
+    $('#isi-alarm').textContent = a.isi;
+    $('[data-alarm-sudah]', alarm).textContent = a.aksi[0].title;
+    const tunda = $('[data-alarm-tunda]', alarm);
+    tunda.hidden = !a.aksi[1]; tunda.textContent = a.aksi[1]?.title ?? '';
+    tunda.disabled = !a.aksi[1]?.url; // alamatnya menyusul dari server, sepersekian detik kemudian
+    if (sama) return;
+    alarmSejak = sejak;
+    if (!alarm.open) alarm.showModal();
+    if (a.umur < 150) dering.mulai(); // yang sudah lama lewat cukup ditampilkan
+  }
   if (alarm) {
-    let c;
-    const dering = () => [[0, 659], [.22, 784], [.44, 988], [1.1, 659], [1.32, 784], [1.54, 988], [1.76, 1319]].forEach(([t, f]) => {
-      for (const [k, v] of [[1, .22], [3, .05]]) {
-        const o = c.createOscillator(), g = c.createGain(), m = c.currentTime + t;
-        o.frequency.value = f * k; g.gain.setValueAtTime(0, m); g.gain.linearRampToValueAtTime(v, m + .012); g.gain.exponentialRampToValueAtTime(.0004, m + .9);
-        o.connect(g).connect(c.destination); o.start(m); o.stop(m + 1);
+    alarm.addEventListener('close', () => {
+      dering.henti();
+      if (!alarmKini.contoh) taruh('alarm-tutup', [...alarmDitutup(), `${hariIni()} ${alarmKini.kunci}`]);
+      // Yang di laci notifikasi ikut hilang, supaya tidak berbunyi lagi setelah dijawab di sini.
+      navigator.serviceWorker?.getRegistration().then((r) => r?.getNotifications({ tag: `alarm-${alarmKini.item}` })).then((n) => n?.forEach((x) => x.close())).catch(() => {});
+    });
+    $('[data-alarm-sudah]', alarm).addEventListener('click', async () => {
+      const a = alarmKini, baris = $(`[data-centang][data-id="${a.item}"]`);
+      alarm.close();
+      if (a.contoh) return;
+      if (baris) { if (baris.getAttribute('aria-pressed') === 'false') baris.click(); return; }
+      try { await kirim(a.aksi[0].url ?? `/centang/${a.item}`, { done: true }); toast('Tercatat.'); } catch (err) {
+        if (err.putus) antrekan({ jenis: 'centang', item: a.item, done: true }); else toast(err.message);
       }
     });
-    try { c = new AudioContext(); dering(); } catch { /* tanpa suara pun alarmnya tetap kelihatan */ }
-    let kali = 1;
-    const ulang = setInterval(() => { if (++kali > 4 || c?.state !== 'running') return kali > 4 && clearInterval(ulang); dering(); navigator.vibrate?.([300, 120, 300]); }, 4500);
-    alarm.addEventListener('close', () => { clearInterval(ulang); c?.close(); });
-    history.replaceState(null, '', location.pathname);
-    alarm.showModal();
-    $('[data-alarm-sudah]', alarm).addEventListener('click', () => {
-      const baris = $(`[data-centang][data-id="${alarm.dataset.item}"]`);
+    $('[data-alarm-tunda]', alarm).addEventListener('click', async () => {
+      const { url } = alarmKini.aksi[1];
       alarm.close();
-      if (baris?.getAttribute('aria-pressed') === 'false') baris.click();
+      try { toast((await kirim(url, {})).isi); periksa(); } catch (err) { toast(err.message); }
     });
-    $('[data-alarm-tunda]', alarm)?.addEventListener('click', async (e) => {
-      try { const r = await kirim(e.currentTarget.dataset.alarmTunda, {}); alarm.close(); toast(r.isi); } catch (err) { alarm.close(); toast(err.message); }
-    });
+    $('[data-coba-alarm]')?.addEventListener('click', () => bunyikan({ contoh: true, kunci: 'contoh', item: 'contoh', jenis: 'alarm', jam: new Date().toTimeString().slice(0, 5).replace(':', '.'), judul: 'Begini bunyinya', isi: 'Belum kedengaran? Naikkan volume media di HP kamu.', umur: 0, aksi: [{ title: 'Kedengaran' }] }));
+  }
+
+  /* Samakan isi satu wadah dengan versi baru dari server. Yang tidak berubah dan yang bertanda data-tetap tidak disentuh. */
+  function samakan(lama, baru) {
+    if (!lama || !baru) return;
+    const cocok = (a, b) => (a.dataset.tetap ? a.dataset.tetap === b.dataset.tetap : a.outerHTML === b.outerHTML);
+    let ini = lama.firstElementChild;
+    for (const b of [...baru.children]) {
+      let cari = ini;
+      while (cari && !cocok(cari, b)) cari = cari.nextElementSibling;
+      if (!cari) { lama.insertBefore(document.adoptNode(b), ini); continue; }
+      while (ini !== cari) { const n = ini.nextElementSibling; ini.remove(); ini = n; }
+      ini = ini.nextElementSibling;
+    }
+    while (ini) { const n = ini.nextElementSibling; ini.remove(); ini = n; }
+  }
+  const HIDUP = ['/', '/pantau', '/pesan'].includes(location.pathname);
+  const obrolan = $('.obrolan');
+  const keBawah = (halus) => scrollTo({ top: document.body.scrollHeight, behavior: halus && gerak ? 'smooth' : 'auto' });
+  /** Ambil halaman ini lagi dan tukar bagian yang berubah. Posisi gulir dan tulisan yang belum dikirim tetap ada. */
+  async function segarkan() {
+    if (berjalan) return false;
+    const res = await fetch(location.href, { headers: { Accept: 'text/html' }, cache: 'no-store', signal: AbortSignal.timeout(15e3) });
+    if (res.redirected) { location.reload(); return false; } // terkunci PIN atau sudah keluar
+    if (!res.ok) return false;
+    const baru = new DOMParser().parseFromString(await res.text(), 'text/html');
+    if (berjalan) return false;
+    const diBawah = innerHeight + scrollY > document.body.scrollHeight - 160, banyak = obrolan?.children.length;
+    for (const s of ['.kepala', '.isi', '.ruang', '.obrolan']) samakan($(s), $(s, baru));
+    for (const s of ['[data-tanda]', '.bintang-teman']) {
+      const a = $(s), b = $(s, baru);
+      if (a && b && a.outerHTML !== b.outerHTML) a.replaceWith(document.adoptNode(b)); else if (!a && b) $('.langit').append(document.adoptNode(b)); else if (a && !b) a.remove();
+    }
+    if (obrolan && obrolan.children.length > banyak) { obrolan.lastElementChild.classList.add('masuk'); if (diBawah) keBawah(true); }
+    rayakan(); bekali(); ajakNotif();
+    return true;
+  }
+
+  /* Kabar: tanya server tiap beberapa detik, jadi alarm, pesan, dan pantauan muncul tanpa pindah halaman */
+  const isiKabar = document.body.dataset.kabar, jeda = location.pathname === '/pesan' ? 5e3 : HIDUP ? 8e3 : 15e3;
+  let kabar = null, sidik = null, detak, tepat, bertanya = false, tanyaLagi = false;
+  async function terima(k, dikirim) {
+    const lama = kabar;
+    kabar = k;
+    $$('[data-lencana]').forEach((l) => { l.hidden = !k.belum || location.pathname === '/pesan'; l.firstElementChild.textContent = k.belum; });
+    const terlihat = location.pathname === '/pesan' || (location.pathname === '/' && scrollY < 200); // pesannya sendiri sudah muncul di layar
+    if (lama && k.pesan && k.pesan.id !== lama.pesan?.id && !terlihat) toast(`${k.pesan.dari}: ${k.pesan.isi}`);
+    if (alarm) {
+      if (k.alarm) bunyikan(k.alarm, dikirim); else if (alarm.open && !alarmKini.contoh && dikirim > alarmSejak) alarm.close(); // sudah dijawab dari notifikasi
+      clearTimeout(tepat);
+      if (k.berikut) tepat = setTimeout(() => { bunyikan(k.berikut); periksa(); }, k.berikut.dalam * 1000 + 250);
+    }
+    const sibuk = $('dialog[open]') || $$('textarea').some((t) => t.value) || $('.rekaman:not([hidden])');
+    if (k.fase !== document.documentElement.dataset.langit && HIDUP && !sibuk && !location.search.includes('jam=')) return location.reload(); // langitnya ganti waktu
+    sidik ??= k.sidik;
+    if (HIDUP && k.sidik && k.sidik !== sidik && await segarkan()) sidik = k.sidik;
+  }
+  async function periksa() {
+    if (isiKabar === undefined) return;
+    if (bertanya) { tanyaLagi = true; return; }
+    bertanya = true; clearTimeout(detak);
+    const dikirim = performance.now();
+    try {
+      const res = await fetch('/kabar', { headers: { Accept: 'application/json' }, cache: 'no-store', signal: AbortSignal.timeout(12e3) });
+      if (res.status === 401) return location.reload();
+      if (res.ok) await terima(await res.json(), dikirim);
+    } catch { /* lagi tidak ada sinyal, tanya lagi nanti */ }
+    bertanya = false;
+    if (tanyaLagi) { tanyaLagi = false; return periksa(); }
+    if (!document.hidden) detak = setTimeout(periksa, jeda);
+  }
+  function mulaiKabar() {
+    if (isiKabar === undefined) return;
+    if (isiKabar) {
+      const k = JSON.parse(isiKabar);
+      if (location.search.includes('alarm=')) { if (k.alarm) k.alarm.paksa = true; history.replaceState(null, '', location.pathname); } // dibuka dari notifikasinya
+      terima(k, performance.now()); detak = setTimeout(periksa, jeda);
+    } else periksa();
+    document.addEventListener('visibilitychange', () => (document.hidden ? clearTimeout(detak) : periksa()));
+    addEventListener('online', periksa);
   }
 
   /* Kalender: ketuk satu hari untuk melihat rinciannya */
-  $$('[data-hari]').forEach((btn) => btn.addEventListener('click', () => {
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-hari]');
+    if (!btn) return;
     $$('[data-hari]').forEach((b) => b.setAttribute('aria-pressed', b === btn));
     $('[data-hari-teks]').textContent = btn.dataset.hari;
-  }));
+  });
 
   /* Profil: tampilkan kolom hanya kalau relevan */
   const target = $('[data-kolom-target]');
@@ -542,19 +675,30 @@
     });
   }
 
-  /* Langit dan jadwal ikut jam: segarkan kalau aplikasi dibuka lagi setelah ditinggal lama */
+  /* Kunci PIN: sembunyikan isinya kalau aplikasi dibuka lagi setelah ditinggal lama */
   let ditinggal = 0;
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { ditinggal = Date.now(); return; }
     if ('pin' in document.body.dataset && ditinggal && Date.now() - ditinggal > 5 * 60e3) { document.body.style.visibility = 'hidden'; location.reload(); return; }
-    if (ditinggal && Date.now() - ditinggal > 15 * 60e3 && navigator.onLine && ['/', '/pantau'].includes(location.pathname) && !$$('textarea').some((t) => t.value)) location.reload();
   });
 
   /* Pesan: mulai dari yang terbaru */
-  if ($('#tulis')) scrollTo(0, document.body.scrollHeight);
+  if ($('#tulis')) keBawah();
   const tulis = $('.tulis');
   if (tulis) {
     $('textarea', tulis).addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && matchMedia('(pointer: fine)').matches) { e.preventDefault(); tulis.requestSubmit(); } });
+    // Pesannya langsung kelihatan, lalu dikirim di belakang.
+    tulis.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const kotak = $('textarea', tulis), body = kotak.value.trim();
+      if (!body) return;
+      const li = buat('li', body, 'balon aku masuk'), ket = buat('small', 'Mengirim…');
+      li.append(ket); obrolan.append(li);
+      const isi = (v) => { kotak.value = v; kotak.dispatchEvent(new Event('input')); };
+      isi(''); keBawah(true);
+      try { await kirim(tulis.action, { body }); ket.textContent = 'Terkirim'; } catch (err) { li.remove(); isi(kotak.value || body); return toast(err.message); }
+      segarkan().catch(() => {});
+    });
   }
 
   /* PWA dan notifikasi */
@@ -566,19 +710,38 @@
   if (bisaSw) {
     navigator.serviceWorker.register('/sw.js');
     navigator.serviceWorker.addEventListener('message', (e) => {
-      // Ada pesan baru: segarkan, kecuali kalau sedang mengetik.
-      if (e.data === 'pesan-baru' && ['/', '/pesan', '/pantau'].includes(location.pathname) && !$('dialog[open], .rekaman:not([hidden])') && !$$('textarea').some((t) => t.value)) location.reload();
+      if (e.data === 'pesan-baru') periksa();
     });
   }
   const langganan = async () => (bisaPush ? (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription() : null);
   const kunci = (b64) => Uint8Array.from(atob((b64 + '='.repeat((4 - (b64.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 
-  if (vapid && bisaPush && Notification.permission === 'default') { const ajak = $('[data-ajak-notif]'); if (ajak) ajak.hidden = false; }
+  // Selama HP ini belum terdaftar, alarm tidak bisa bunyi waktu aplikasinya ditutup. Jadi ajakannya tetap ada, kecuali memang dimatikan.
+  async function ajakNotif() {
+    const ajak = $('[data-ajak-notif]');
+    if (ajak && vapid && !ambil('tanpa-notif', false)) ajak.hidden = bisaPush && Notification.permission === 'granted' && !!(await langganan());
+  }
+
+  /** Daftarkan HP ini ke server. Diulang tiap hari, karena alamatnya bisa hangus atau berganti tanpa kabar. */
+  async function sambungkan() {
+    const reg = await navigator.serviceWorker.ready, baru = kunci(vapid);
+    let sub = await reg.pushManager.getSubscription();
+    const lama = sub?.options?.applicationServerKey;
+    if (lama && new Uint8Array(lama).join() !== baru.join()) { await sub.unsubscribe(); sub = null; } // kunci servernya sudah diganti
+    const segar = !sub;
+    sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: baru });
+    const tanda = `${hariIni()} ${document.body.dataset.siapa} ${sub.endpoint}`;
+    if (ambil('langganan', '') === tanda) return;
+    try { await kirim('/notifikasi', sub.toJSON()); } catch (err) { if (segar) await sub.unsubscribe(); throw err; }
+    taruh('langganan', tanda);
+  }
+  if (vapid && isiKabar !== undefined && bisaPush && Notification.permission === 'granted' && !ambil('tanpa-notif', false)) sambungkan().catch(() => {}).then(ajakNotif); else ajakNotif();
 
   const notif = $('[data-notif]');
   if (notif) {
     const teks = $('[data-notif-teks]', notif), nyala = $('[data-notif-nyala]', notif), uji = $('[data-notif-uji]', notif), mati = $('[data-notif-mati]', notif);
-    const segarkan = async () => {
+    let gagal = '';
+    const perbarui = async () => {
       const ada = await langganan();
       nyala.hidden = uji.hidden = mati.hidden = true;
       if (!vapid) teks.textContent = 'Kunci notifikasi belum dibuat di server.';
@@ -586,30 +749,29 @@
       else if (!isSecureContext) teks.textContent = 'Notifikasi hanya jalan lewat alamat https.';
       else if (!bisaPush) teks.textContent = 'Browser ini belum mendukung notifikasi. Coba pakai Chrome terbaru.';
       else if (Notification.permission === 'denied') teks.textContent = 'Notifikasi diblokir. Buka pengaturan situs di browser, lalu izinkan notifikasi.';
-      else if (ada) { teks.textContent = 'Notifikasi menyala. Alarm, pesan, dan pengingat akan muncul di sini.'; uji.hidden = mati.hidden = false; } else { teks.textContent = 'Notifikasi belum menyala.'; nyala.hidden = false; }
+      else if (ada) { teks.textContent = 'Notifikasi menyala. Alarm, pesan, dan pengingat akan muncul di sini.'; uji.hidden = mati.hidden = false; const telat = $('[data-notif-telat]', notif); if (telat) telat.hidden = iOS; } else { teks.textContent = gagal || 'Notifikasi belum menyala.'; nyala.hidden = false; }
     };
     nyala.addEventListener('click', async () => {
-      nyala.disabled = true;
+      nyala.disabled = true; gagal = '';
       try {
         if (await Notification.requestPermission() === 'granted') {
-          const reg = await navigator.serviceWorker.ready;
-          const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: kunci(vapid) });
-          try { await kirim('/notifikasi', sub.toJSON()); } catch (err) { await sub.unsubscribe(); throw err; }
+          taruh('tanpa-notif', false); localStorage.removeItem('langganan');
+          await sambungkan();
           toast('Notifikasi menyala.');
         }
-      } catch (err) { toast(err.message); }
+      } catch (err) { gagal = err.name === 'AbortError' || err.name === 'NotAllowedError' ? (navigator.brave ? 'Brave memblokir layanan notifikasinya. Buka brave://settings/privacy, nyalakan "Use Google services for push messaging", tutup Brave, lalu coba lagi.' : 'Layanan notifikasi di browser ini tidak menjawab. Coba tutup lalu buka lagi browsernya, atau pakai Chrome.') : err.message; }
       nyala.disabled = false;
-      segarkan();
+      perbarui();
     });
-    uji.addEventListener('click', async () => { try { await kirim('/notifikasi/uji', {}); toast('Percobaan terkirim. Tunggu beberapa detik.'); } catch { toast('Belum terkirim. Matikan lalu nyalakan lagi notifikasinya.'); } });
-    mati.addEventListener('click', async () => { const sub = await langganan(); if (sub) { try { await kirim('/notifikasi', { endpoint: sub.endpoint }, 'DELETE'); } catch (err) { return toast(err.message); } await sub.unsubscribe(); } segarkan(); });
-    segarkan();
+    uji.addEventListener('click', async () => { try { await kirim('/notifikasi/uji', {}); toast(anggota ? 'Terkirim. Tutup aplikasinya sekarang, lalu dengarkan.' : 'Percobaan terkirim. Tunggu beberapa detik.'); } catch { toast('Belum terkirim. Matikan lalu nyalakan lagi notifikasinya.'); } });
+    mati.addEventListener('click', async () => { const sub = await langganan(); if (sub) { try { await kirim('/notifikasi', { endpoint: sub.endpoint }, 'DELETE'); } catch (err) { return toast(err.message); } await sub.unsubscribe(); } taruh('tanpa-notif', true); perbarui(); });
+    perbarui();
   }
 
   // Saat keluar, HP ini berhenti menerima pesan milik akun tadi.
   $('[data-keluar]')?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    for (const k of ['bekal', 'antre', 'hati']) localStorage.removeItem(k);
+    for (const k of ['bekal', 'antre', 'hati', 'langganan', 'tanpa-notif', 'alarm-tutup']) localStorage.removeItem(k);
     const sub = await langganan();
     if (sub) { try { await kirim('/notifikasi', { endpoint: sub.endpoint }, 'DELETE'); } catch { /* tetap keluar */ } await sub.unsubscribe(); }
     e.target.submit();
@@ -698,7 +860,8 @@
       await henti();
       const data = new FormData();
       data.set('suara', hasil, 'suara'); data.set('detik', Math.max(1, Math.round(detik)));
-      try { location.href = (await kirim(rekam.action, data)).ke; } catch (err) { toast(err.message); btn.disabled = false; } // rekamannya masih ada, bisa dikirim lagi
+      try { const { ke } = await kirim(rekam.action, data); tutup(); if (await segarkan().catch(() => false)) keBawah(true); else location.href = ke; } catch (err) { toast(err.message); } // rekamannya masih ada, bisa dikirim lagi
+      btn.disabled = false;
     });
   }
 
@@ -794,6 +957,8 @@
   }
   const menuKaca = $('[data-menu-kaca]');
   if (menuKaca) new MenuKaca(menuKaca);
+
+  mulaiKabar();
 
   addEventListener('beforeinstallprompt', (e) => {
     const kotak = $('[data-pasang]');

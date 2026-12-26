@@ -16,6 +16,17 @@
         <h2>Notifikasi di HP ini</h2>
         <p data-notif-teks>Memeriksa HP kamu…</p>
         <div class="baris"><button class="tombol" type="button" data-notif-nyala hidden>Nyalakan notifikasi</button><button class="tombol kedua" type="button" data-notif-uji hidden>Kirim percobaan</button><button class="tombol teks" type="button" data-notif-mati hidden>Matikan</button></div>
+        @unless ($user->isCoach())
+        <details data-notif-telat hidden>
+            <summary>Alarmnya telat atau tidak bunyi?</summary>
+            <ol class="langkah">
+                <li>Buka Pengaturan HP, pilih Aplikasi, lalu cari Reminder. Kalau tidak ada, pilih Chrome.</li>
+                <li>Di bagian Baterai, pilih Tidak dibatasi, supaya HP tidak menidurkan alarmnya.</li>
+                <li>Di bagian Notifikasi, pastikan suaranya menyala dan volumenya tidak nol.</li>
+                <li>Matikan mode Jangan Ganggu di jam makan, atau izinkan aplikasi ini lewat.</li>
+            </ol>
+        </details>
+        @endunless
     </section>
     <section data-pasang hidden>
         <h2>Pasang di HP</h2>

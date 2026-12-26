@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Console\Commands\KirimPengingat;
 use App\Http\Controllers\CatatController;
 use App\Models\Alarm;
+use App\Models\Check;
 use App\Models\MenuPlan;
 use App\Models\ScheduleItem;
 use App\Models\User;
@@ -12,6 +13,7 @@ use App\Support\Angka;
 use App\Support\Harian;
 use App\Support\Menu;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
@@ -28,14 +30,27 @@ class JamWeker
 
     public function bunyikan(User $member, CarbonImmutable $now): int
     {
+        return $this->kabari($member, $this->jatuhTempo($member, $now), $now)
+            + ($member->dayLog($now->toDateString())->rest ? 0 : $this->ingatkanMinum($member, $now));
+    }
+
+    /**
+     * Alarm yang jamnya tiba sekarang. Tiap bunyi cuma diambil satu kali, jadi cron dan aplikasi yang lagi
+     * terbuka boleh bertanya bersamaan.
+     *
+     * @return array<array{0: Alarm, 1: ScheduleItem}>
+     */
+    public function jatuhTempo(User $member, CarbonImmutable $now): array
+    {
         $today = $now->toDateString();
         if ($member->dayLog($today)->rest) {
-            return 0;
+            return [];
         }
-        $awal = max($now->subMinutes(KirimPengingat::TELAT_MAKSIMAL_MENIT), $now->startOfDay());
+        $awal = self::palingAwal($now);
+        $lagi = $now->startOfMinute()->addMinutes(Alarm::JEDA_MENIT);
         $items = Harian::items($member, $now)->where('alarm', true);
-        $alarms = Alarm::whereIn('schedule_item_id', $items->pluck('id'))->where('date', $today)->get()->keyBy('schedule_item_id');
-        $terkirim = 0;
+        $alarms = self::alarmHari($items, $today);
+        $tiba = [];
 
         foreach ($items as $item) {
             $alarm = $alarms[$item->id] ?? null;
@@ -48,7 +63,7 @@ class JamWeker
                 if ($item->time > $now->format('H:i') || $item->time < $awal->format('H:i')) {
                     continue;
                 }
-                $alarm = Alarm::firstOrCreate(['schedule_item_id' => $item->id, 'date' => $today], ['rings' => 1, 'next_at' => $now->addMinutes(Alarm::JEDA_MENIT)]);
+                $alarm = Alarm::firstOrCreate(['schedule_item_id' => $item->id, 'date' => $today], ['rings' => 1, 'next_at' => $lagi]);
                 if (! $alarm->wasRecentlyCreated) {
                     continue; // proses lain sudah mengirimnya
                 }
@@ -57,22 +72,94 @@ class JamWeker
                     continue;
                 }
                 $ke = $alarm->rings + 1;
-                $klaim = Alarm::whereKey($alarm->id)->where('rings', $alarm->rings)->whereNotNull('next_at')
-                    ->update(['rings' => $ke, 'next_at' => $ke < Alarm::MAKSIMAL ? $now->addMinutes(Alarm::JEDA_MENIT) : null]);
-                if (! $klaim || $alarm->next_at < $awal) {
-                    continue; // servernya sempat mati, jangan membunyikan alarm yang sudah basi
+                $basi = $alarm->next_at < $awal; // servernya sempat mati, jangan membunyikan alarm yang sudah basi
+                $klaim = Alarm::whereKey($alarm->id)->where('rings', $alarm->rings)->whereNotNull('next_at')->toBase()
+                    ->update(['rings' => $ke, 'next_at' => $ke < Alarm::MAKSIMAL ? $lagi : null, 'updated_at' => $basi ? $alarm->updated_at : $now]);
+                if (! $klaim || $basi) {
+                    continue;
                 }
                 $alarm->refresh();
             }
+            $tiba[] = [$alarm, $item];
+        }
 
+        return $tiba;
+    }
+
+    /** @param array<array{0: Alarm, 1: ScheduleItem}> $tiba */
+    public function kabari(User $member, array $tiba, CarbonImmutable $now): int
+    {
+        foreach ($tiba as [$alarm, $item]) {
             [$judul, $isi] = self::kalimat($alarm, $item, $member, $now);
             $this->push->kirim($member, $judul, $isi, "/?alarm={$alarm->id}", [
                 'tag' => "alarm-{$item->id}", 'alarm' => true, 'aksi' => self::aksi($alarm, $item), 'ttl' => self::BERLAKU_DETIK,
             ]);
-            $terkirim++;
         }
 
-        return $terkirim + $this->ingatkanMinum($member, $now);
+        return count($tiba);
+    }
+
+    /** Alarm yang lagi berbunyi, atau yang dibuka dari notifikasinya. */
+    public static function sekarang(User $member, CarbonImmutable $now, int $id = 0): ?array
+    {
+        $today = $now->toDateString();
+        $alarm = Alarm::with('item')->where('date', $today)
+            ->whereIn('schedule_item_id', $member->scheduleItems()->select('id'))
+            ->when($id, fn ($q) => $q->whereKey($id), fn ($q) => $q->where('updated_at', '>', $now->subMinutes(Alarm::JEDA_MENIT)))
+            ->latest('updated_at')->first();
+        if (! $alarm?->item || Cache::has("tunda:{$alarm->id}:{$alarm->rings}") || $member->dayLog($today)->rest
+            || Check::where(['schedule_item_id' => $alarm->schedule_item_id, 'date' => $today])->exists()) {
+            return null;
+        }
+
+        return self::muatan($alarm, $alarm->item, $member, $now) + ['umur' => (int) $alarm->updated_at->diffInSeconds($now), 'aksi' => self::aksi($alarm, $alarm->item)];
+    }
+
+    /** Alarm berikutnya hari ini. Halaman menyimpannya dulu, jadi bunyinya tepat waktu walau sinyalnya putus. */
+    public static function berikut(User $member, CarbonImmutable $now): ?array
+    {
+        $today = $now->toDateString();
+        if ($member->dayLog($today)->rest) {
+            return null;
+        }
+        $items = Harian::items($member, $now)->where('alarm', true)->where('done', false);
+        $alarms = self::alarmHari($items, $today);
+        [$pada, $alarm, $item] = $items->map(fn ($i) => [
+            isset($alarms[$i->id]) ? $alarms[$i->id]->next_at : $now->setTimeFromTimeString($i->time), $alarms[$i->id] ?? null, $i,
+        ])->filter(fn ($c) => $c[0] && $c[0] >= self::palingAwal($now))->sortBy(fn ($c) => $c[0]->timestamp)->first() ?? [null, null, null];
+        if (! $pada) {
+            return null;
+        }
+        $nanti = new Alarm(['rings' => ($alarm->rings ?? 0) + 1]);
+
+        return self::muatan($nanti, $item, $member, $now)
+            + ['dalam' => max(0, $pada->timestamp - $now->timestamp), 'umur' => 0, 'aksi' => array_map(fn ($a) => ['title' => $a['title']], self::aksi($nanti->forceFill(['id' => 0]), $item))];
+    }
+
+    private static function muatan(Alarm $alarm, ScheduleItem $item, User $member, CarbonImmutable $now): array
+    {
+        [$judul, $isi] = self::kalimat($alarm, $item, $member, $now);
+
+        return ['kunci' => "{$item->id}-{$alarm->rings}", 'item' => $item->id, 'jenis' => $item->kind, 'jam' => Angka::jam($item->time), 'judul' => $judul, 'isi' => $isi];
+    }
+
+    private static function palingAwal(CarbonImmutable $now): CarbonImmutable
+    {
+        return max($now->subMinutes(KirimPengingat::TELAT_MAKSIMAL_MENIT), $now->startOfDay());
+    }
+
+    private static function alarmHari(Collection $items, string $tanggal): Collection
+    {
+        return Alarm::whereIn('schedule_item_id', $items->pluck('id'))->where('date', $tanggal)->get()->keyBy('schedule_item_id');
+    }
+
+    private static function kataSudah(ScheduleItem $item): string
+    {
+        return match (true) {
+            isset(CatatController::SLOT[$item->kind]) => 'Sudah makan',
+            $item->kind === 'olahraga' => 'Sudah gerak',
+            default => 'Sudah',
+        };
     }
 
     /** @return array{0: string, 1: string} judul dan isi, tanpa menyalahkan */
@@ -108,11 +195,7 @@ class JamWeker
         $tautan = fn (string $aksi) => URL::temporarySignedRoute('alarm.jawab', now()->addHours(3), ['alarm' => $alarm->id, 'aksi' => $aksi], false);
 
         return array_values(array_filter([
-            ['action' => 'sudah', 'title' => match (true) {
-                isset(CatatController::SLOT[$item->kind]) => 'Sudah makan',
-                $item->kind === 'olahraga' => 'Sudah gerak',
-                default => 'Sudah',
-            }, 'url' => $tautan('sudah')],
+            ['action' => 'sudah', 'title' => self::kataSudah($item), 'url' => $tautan('sudah')],
             $alarm->masihBunyi() ? ['action' => 'tunda', 'title' => 'Tunda '.Alarm::JEDA_MENIT.' menit', 'url' => $tautan('tunda')] : null,
         ]));
     }

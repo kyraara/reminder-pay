@@ -10,6 +10,7 @@ use App\Services\Push;
 use App\Support\Harian;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Cache;
 
 class KirimPengingat extends Command
 {
@@ -19,6 +20,14 @@ class KirimPengingat extends Command
 
     /** Kalau server sempat mati, pengingat yang telat lebih dari ini dilewati. */
     public const TELAT_MAKSIMAL_MENIT = 20;
+
+    private const DETAK = 'pengingat:terakhir-jalan';
+
+    /** Cron di server berhenti atau belum dipasang. */
+    public static function mati(): bool
+    {
+        return now()->timestamp - (int) Cache::get(self::DETAK, 0) > 600;
+    }
 
     public function handle(Push $push, JamWeker $weker): int
     {
@@ -58,6 +67,7 @@ class KirimPengingat extends Command
         if ($member = User::with('profile')->firstWhere('role', 'member')) {
             $terkirim += $weker->bunyikan($member, $now);
         }
+        Cache::put(self::DETAK, $now->timestamp, $now->addMonth());
         $this->info("$terkirim pengingat dikirim.");
 
         return self::SUCCESS;

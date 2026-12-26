@@ -42,6 +42,7 @@ class PantauController extends Controller
             'makanan' => $profile->share_meals || $makanan->isNotEmpty() ? $makanan : null,
             'foto' => Meal::untuk($request->user())->whereNotNull('photo')->where('date', '>=', $now->subDay()->toDateString())->latest('id')->first(),
             'log' => $profile->share_mood ? $member->dayLog($today) : null,
+            'mesinMati' => app()->isProduction() && KirimPengingat::mati(),
             'adaPerangkat' => $member->pushSubscriptions()->exists(),
         ]);
     }
