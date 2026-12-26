@@ -1,0 +1,9 @@
+# Pengaman kalau folder ini terbuka dari web: semua permintaan dibelokkan ke public/,
+# jadi .env, .git, dan catatan di storage tidak pernah bisa diunduh.
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
+<IfModule !mod_rewrite.c>
+    Require all denied
+</IfModule>
