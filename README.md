@@ -79,26 +79,9 @@ Masakan yang digoreng banyak minyak atau manis disaring lagi di `app/Support/Men
 
 ## Memasang online
 
-Notifikasi di HP hanya jalan lewat alamat https.
+Langkah lengkap untuk cPanel ada di [ONLINE.md](ONLINE.md). Server perlu PHP 8.3 dengan ekstensi GD dan Zip, MySQL, https, dan cron tiap menit.
 
-1. Arahkan domain ke folder `public`. Server perlu PHP 8.3 dengan ekstensi GD dan Zip, dan MySQL.
-2. Salin `.env.example` menjadi `.env`, lalu isi: `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL=https://alamatmu`,
-   data `DB_*`, dan `GEMINI_API_KEY`.
-3. Jalankan:
-   ```
-   composer install --no-dev --optimize-autoloader
-   php artisan key:generate
-   php artisan migrate --force
-   php artisan langit:kunci-notifikasi
-   php artisan optimize
-   ```
-4. Tambahkan cron tiap menit. Cron 5 atau 15 menit sekali membuat alarmnya meleset:
-   ```
-   * * * * * cd /lokasi/web && php artisan schedule:run >> /dev/null 2>&1
-   ```
-5. Jalankan `php artisan undang:paypay` dan kirim tautannya ke Pay Pay.
-
-`APP_URL` harus https yang benar, karena server notifikasi Apple menolak alamat localhost.
+`pasang.sh` mengerjakan pemasangan dan pembaruan. Tombol Deploy di cPanel menjalankannya lewat `.cpanel.yml`.
 
 ## Memasang di HP
 

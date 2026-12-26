@@ -32,3 +32,8 @@ Thumbs.db
 /AGENTS.md
 /RENCANA-*.md
 /storage/composer.phar
+
+# Berkas yang dibuat cPanel sendiri. Kalau tidak diabaikan, tombol Deploy menolak jalan.
+.well-known/
+cgi-bin/
+error_log
