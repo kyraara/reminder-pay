@@ -26,24 +26,21 @@ echo "PHP: $PHP ($("$PHP" -r 'echo PHP_VERSION;'))"
 COMPOSER_BIN=
 for c in "$(command -v composer 2>/dev/null)" /opt/cpanel/composer/bin/composer /usr/local/bin/composer "$HOME/composer.phar" storage/composer.phar; do
   # Di sebagian server, composer cuma skrip pembungkus yang tidak bisa dijalankan lewat PHP pilihan kita.
-  [ -f "$c" ] && "$PHP" "$c" --version 2>/dev/null | grep -q "Composer version" && { COMPOSER_BIN=$c; break; }
+  [ -f "$c" ] && "$PHP" "$c" --version --no-ansi 2>/dev/null | grep "Composer version" >/dev/null && { COMPOSER_BIN=$c; break; }
 done
 if [ -z "$COMPOSER_BIN" ]; then
   echo "Composer tidak ada, diambil dari getcomposer.org."
-  for coba in 1 2 3; do
-    "$PHP" -r '
-      $url = "https://getcomposer.org/download/latest-stable/composer.phar";
-      $isi = @file_get_contents($url);
-      $cek = strtok((string) @file_get_contents("$url.sha256"), " \n");
-      exit($isi && $cek && hash_equals($cek, hash("sha256", $isi)) && file_put_contents("storage/composer.phar", $isi) ? 0 : 1);' && break
-    [ "$coba" = 3 ] && gagal "Composer gagal diunduh. Tekan Deploy sekali lagi sebentar lagi."
-    sleep 3
-  done
+  url=https://getcomposer.org/download/latest-stable/composer.phar
+  ambil() { curl -fsSL --retry 2 --connect-timeout 15 -m 90 "$1" -o "$2" || "$PHP" -d default_socket_timeout=30 -r 'exit(copy($argv[1], $argv[2]) ? 0 : 1);' "$1" "$2"; }
+  ambil "$url" storage/composer.phar && ambil "$url.sha256" storage/composer.sha256 &&
+    "$PHP" -r 'exit(hash_equals(substr(trim(file_get_contents("storage/composer.sha256")), 0, 64), hash_file("sha256", "storage/composer.phar")) ? 0 : 1);' ||
+    { rm -f storage/composer.phar storage/composer.sha256; gagal "Composer gagal diunduh. Tekan Deploy sekali lagi sebentar lagi."; }
+  rm -f storage/composer.sha256
   COMPOSER_BIN=storage/composer.phar
 fi
 export COMPOSER_NO_INTERACTION=1 COMPOSER_MEMORY_LIMIT=-1
 rm -f bootstrap/cache/*.php
-"$PHP" "$COMPOSER_BIN" install --no-dev --no-scripts --prefer-dist --optimize-autoloader --no-progress && [ -f vendor/autoload.php ] || gagal "Pustaka gagal dipasang. Baca pesan di atas."
+"$PHP" "$COMPOSER_BIN" install --no-dev --no-scripts --prefer-dist --optimize-autoloader --no-progress --no-ansi && [ -f vendor/autoload.php ] || gagal "Pustaka gagal dipasang. Baca pesan di atas."
 "$PHP" artisan package:discover || gagal "Laravel tidak bisa jalan."
 
 # 3. Pengaturan. Berkas .env yang sudah ada tidak pernah ditimpa.

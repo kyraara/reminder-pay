@@ -31,7 +31,7 @@ Thumbs.db
 /CLAUDE.md
 /AGENTS.md
 /RENCANA-*.md
-/storage/composer.phar
+/storage/composer.*
 
 # Berkas yang dibuat cPanel sendiri. Kalau tidak diabaikan, tombol Deploy menolak jalan.
 .well-known/
